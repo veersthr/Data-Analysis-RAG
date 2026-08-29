@@ -1,0 +1,25 @@
+# Render Blueprint for the FastAPI backend (free web service tier).
+# Deploy: connect this repo on Render, it will detect this file automatically.
+# Secrets (GROQ_API_KEY, HF_TOKEN, DATABASE_URL) are NOT set here (sync: false) -
+# set them manually in the Render dashboard after the first deploy.
+services:
+  - type: web
+    name: data-analytics-rag-backend
+    env: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: HF_TOKEN
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: DB_MODE
+        value: postgres
+      - key: DATABASE_URL
+        sync: false

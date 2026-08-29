@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+groq
+chromadb
+huggingface_hub
+psycopg2-binary
+pgvector
+python-dotenv
+pyyaml
+pandas
+sqlalchemy
+pytest

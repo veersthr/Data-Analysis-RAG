@@ -1,0 +1,53 @@
+# Business term definitions used to ground the LLM's SQL generation.
+# Each entry is embedded and retrieved as its own chunk (source_type = "glossary_docs").
+# Add new terms here as real usage surfaces ambiguity in how the business talks about the data.
+
+- term: revenue
+  definition: >
+    The sum of (quantity * unit_price) across order_items, for orders whose status is
+    'completed'. Cancelled and refunded orders are excluded from revenue.
+
+- term: active customer
+  definition: >
+    A customer who has placed at least one order with status 'completed' in the last 30 days
+    relative to the most recent order_date in the orders table.
+
+- term: order value
+  definition: >
+    The total value of a single order: the sum of (quantity * unit_price) across all
+    order_items belonging to that order_id, regardless of status.
+
+- term: region
+  definition: >
+    The customers.region column. One of 'East', 'West', 'North', 'South'. Region is a property
+    of the customer, not the order — an order's region is inferred by joining to its customer.
+
+- term: last month
+  definition: >
+    The 30-day period ending at the most recent order_date present in the orders table (not
+    necessarily today's calendar date), unless the user's question specifies a calendar month.
+
+- term: cancelled order
+  definition: >
+    An order with orders.status = 'cancelled'. Cancelled orders should be excluded from revenue
+    and sales-volume calculations unless the question explicitly asks about cancellations.
+
+- term: refunded order
+  definition: >
+    An order with orders.status = 'refunded'. Like cancelled orders, refunded orders are
+    excluded from revenue calculations unless the question is specifically about refunds.
+
+- term: top-selling product
+  definition: >
+    The product with the highest total quantity sold (sum of order_items.quantity) across
+    completed orders, unless the question asks to rank by revenue instead of units.
+
+- term: average order value (AOV)
+  definition: >
+    Total revenue divided by the count of distinct completed orders, over the relevant time
+    period or segment.
+
+- term: customer lifetime value (LTV)
+  definition: >
+    The total revenue attributable to a single customer across all of their completed orders,
+    from signup_date to the most recent order.
