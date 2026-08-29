@@ -45,5 +45,11 @@ class Settings:
     TOP_K_GLOSSARY: int = 4
     TOP_K_EXAMPLES: int = 3
 
+    # Auth (Supabase Auth) - the anon key is the public-safe key, same one used in the
+    # frontend. Verifying tokens against Supabase's own /auth/v1/user endpoint means we never
+    # need to know Supabase's JWT signing scheme/secret ourselves.
+    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
+    SUPABASE_ANON_KEY: str = os.getenv("SUPABASE_ANON_KEY", "")
+
 
 settings = Settings()

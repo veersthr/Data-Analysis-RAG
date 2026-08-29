@@ -10,3 +10,4 @@ pyyaml
 pandas
 sqlalchemy
 pytest
+httpx

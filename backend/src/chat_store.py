@@ -1,5 +1,8 @@
 """Persists chat sessions and messages so the frontend can show a ChatGPT-style session list.
 
+Every session belongs to a user_id (the Supabase Auth user id) - all reads/writes are scoped
+to a single user, so one user never sees another's conversations.
+
 Works on both SQLite (dev) and Postgres (prod) via SQLAlchemy Core - no dialect-specific SQL.
 Datetimes are converted to ISO strings before leaving this module so callers never have to
 think about driver-specific types (mirrors the normalization done in sql_executor.py).
@@ -19,6 +22,7 @@ metadata = MetaData()
 chat_sessions = Table(
     "chat_sessions", metadata,
     Column("id", String, primary_key=True),
+    Column("user_id", String, nullable=False),
     Column("title", String, nullable=False),
     Column("created_at", DateTime, nullable=False),
     Column("updated_at", DateTime, nullable=False),
@@ -68,28 +72,32 @@ def _serialize_message(row) -> dict:
     }
 
 
-def create_session(engine: Engine, title: str) -> dict:
+def create_session(engine: Engine, user_id: str, title: str) -> dict:
     session_id = str(uuid.uuid4())
     now = _now()
     with engine.begin() as conn:
         conn.execute(insert(chat_sessions).values(
-            id=session_id, title=title, created_at=now, updated_at=now,
+            id=session_id, user_id=user_id, title=title, created_at=now, updated_at=now,
         ))
     return {"id": session_id, "title": title, "created_at": now.isoformat(), "updated_at": now.isoformat()}
 
 
-def list_sessions(engine: Engine) -> list[dict]:
+def list_sessions(engine: Engine, user_id: str) -> list[dict]:
     with engine.connect() as conn:
         rows = conn.execute(
-            select(chat_sessions).order_by(desc(chat_sessions.c.updated_at))
+            select(chat_sessions)
+            .where(chat_sessions.c.user_id == user_id)
+            .order_by(desc(chat_sessions.c.updated_at))
         ).mappings().all()
     return [_serialize_session(r) for r in rows]
 
 
-def session_exists(engine: Engine, session_id: str) -> bool:
+def user_owns_session(engine: Engine, session_id: str, user_id: str) -> bool:
     with engine.connect() as conn:
         row = conn.execute(
-            select(chat_sessions.c.id).where(chat_sessions.c.id == session_id)
+            select(chat_sessions.c.id).where(
+                chat_sessions.c.id == session_id, chat_sessions.c.user_id == user_id
+            )
         ).fetchone()
     return row is not None
 

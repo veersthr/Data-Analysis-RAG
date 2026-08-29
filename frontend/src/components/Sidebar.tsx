@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Plus, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Plus, MessageSquare, Pencil, Trash2, LogOut } from "lucide-react";
 import type { Session } from "../types";
 
 interface SidebarProps {
   sessions: Session[];
   activeSessionId: string | null;
+  userEmail: string;
   onNewChat: () => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onDeleteSession: (id: string) => void;
+  onSignOut: () => void;
 }
 
 const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
@@ -25,10 +27,12 @@ function groupLabel(isoDate: string): (typeof GROUP_ORDER)[number] {
 export function Sidebar({
   sessions,
   activeSessionId,
+  userEmail,
   onNewChat,
   onSelectSession,
   onRenameSession,
   onDeleteSession,
+  onSignOut,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -136,8 +140,19 @@ export function Sidebar({
         ))}
       </div>
 
-      <div className="border-t border-base-800 p-3 text-[11px] text-base-500">
-        Data Analytics Assistant
+      <div className="border-t border-base-800 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-[11px] text-base-500" title={userEmail}>
+            {userEmail}
+          </span>
+          <button
+            onClick={onSignOut}
+            className="flex shrink-0 items-center gap-1 rounded p-1 text-[11px] text-base-500 hover:bg-base-800 hover:text-base-200"
+            aria-label="Sign out"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </aside>
   );

@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import type { Session as SupabaseSession } from "@supabase/supabase-js";
+import { supabase } from "./lib/supabaseClient";
+import { AuthScreen } from "./components/AuthScreen";
 import { Sidebar } from "./components/Sidebar";
 import { ChatWindow } from "./components/ChatWindow";
 import { MessageInput } from "./components/MessageInput";
@@ -41,11 +44,37 @@ function toChatMessage(row: RawMessage, sessionId: string): ChatMessage {
 }
 
 export default function App() {
+  const [authSession, setAuthSession] = useState<SupabaseSession | null | undefined>(undefined);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setAuthSession(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthSession(session);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  if (authSession === undefined) {
+    return <div className="flex min-h-screen items-center justify-center bg-base-50" />;
+  }
+
+  if (!authSession) {
+    return <AuthScreen />;
+  }
+
+  return <ChatApp authSession={authSession} />;
+}
+
+function ChatApp({ authSession }: { authSession: SupabaseSession }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isThinking, setIsThinking] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
+
+  const authHeaders = {
+    Authorization: `Bearer ${authSession.access_token}`,
+  };
 
   useEffect(() => {
     refreshSessions();
@@ -54,7 +83,7 @@ export default function App() {
 
   async function refreshSessions() {
     try {
-      const res = await fetch(`${API_BASE_URL}/sessions`);
+      const res = await fetch(`${API_BASE_URL}/sessions`, { headers: authHeaders });
       if (res.ok) setSessions(await res.json());
     } catch {
       // Backend unreachable on load - sidebar just stays empty until a retry succeeds.
@@ -70,7 +99,7 @@ export default function App() {
     setActiveSessionId(id);
     setLoadingMessages(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/sessions/${id}/messages`);
+      const res = await fetch(`${API_BASE_URL}/sessions/${id}/messages`, { headers: authHeaders });
       const rows: RawMessage[] = res.ok ? await res.json() : [];
       setMessages(rows.map((r) => toChatMessage(r, id)));
     } catch {
@@ -85,7 +114,7 @@ export default function App() {
     try {
       await fetch(`${API_BASE_URL}/sessions/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ title }),
       });
     } catch {
@@ -97,10 +126,14 @@ export default function App() {
     setSessions((prev) => prev.filter((s) => s.id !== id));
     if (id === activeSessionId) handleNewChat();
     try {
-      await fetch(`${API_BASE_URL}/sessions/${id}`, { method: "DELETE" });
+      await fetch(`${API_BASE_URL}/sessions/${id}`, { method: "DELETE", headers: authHeaders });
     } catch {
       // Best-effort - session is gone from the UI either way.
     }
+  }
+
+  async function handleSignOut() {
+    await supabase.auth.signOut();
   }
 
   async function handleAsk(question: string) {
@@ -119,7 +152,7 @@ export default function App() {
     try {
       const res = await fetch(`${API_BASE_URL}/ask`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ question, session_id: activeSessionId }),
       });
 
@@ -178,10 +211,12 @@ export default function App() {
       <Sidebar
         sessions={sessions}
         activeSessionId={activeSessionId}
+        userEmail={authSession.user.email ?? ""}
         onNewChat={handleNewChat}
         onSelectSession={handleSelectSession}
         onRenameSession={handleRenameSession}
         onDeleteSession={handleDeleteSession}
+        onSignOut={handleSignOut}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
