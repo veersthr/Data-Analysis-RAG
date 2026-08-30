@@ -50,6 +50,10 @@ class Settings:
     # need to know Supabase's JWT signing scheme/secret ourselves.
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
     SUPABASE_ANON_KEY: str = os.getenv("SUPABASE_ANON_KEY", "")
+    # Dev-only bypass: when false, every request is treated as a fixed local dev user instead
+    # of requiring a real Supabase login. The auth code path stays intact - flip this back to
+    # true (the default) to re-enable the real login requirement.
+    REQUIRE_AUTH: bool = os.getenv("REQUIRE_AUTH", "true").lower() == "true"
 
 
 settings = Settings()

@@ -17,7 +17,13 @@ class CurrentUser:
         self.email = email
 
 
+DEV_USER = CurrentUser(id="dev-user", email="dev@local")
+
+
 async def get_current_user(authorization: str | None = Header(default=None)) -> CurrentUser:
+    if not settings.REQUIRE_AUTH:
+        return DEV_USER
+
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Missing or malformed Authorization header")
 

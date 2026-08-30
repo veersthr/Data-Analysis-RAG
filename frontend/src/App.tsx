@@ -9,6 +9,17 @@ import type { AskResponse, ChatMessage, Session } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+// Dev-only bypass matching backend's REQUIRE_AUTH flag - set VITE_REQUIRE_AUTH=false to skip
+// the login screen entirely during local development. Defaults to required (true) otherwise.
+const REQUIRE_AUTH = import.meta.env.VITE_REQUIRE_AUTH !== "false";
+
+interface AuthLike {
+  access_token: string;
+  user: { email?: string | null };
+}
+
+const DEV_SESSION: AuthLike = { access_token: "dev", user: { email: "dev@local" } };
+
 function makeId() {
   return crypto.randomUUID();
 }
@@ -47,12 +58,17 @@ export default function App() {
   const [authSession, setAuthSession] = useState<SupabaseSession | null | undefined>(undefined);
 
   useEffect(() => {
+    if (!REQUIRE_AUTH) return;
     supabase.auth.getSession().then(({ data }) => setAuthSession(data.session));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setAuthSession(session);
     });
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  if (!REQUIRE_AUTH) {
+    return <ChatApp authSession={DEV_SESSION} />;
+  }
 
   if (authSession === undefined) {
     return <div className="flex min-h-screen items-center justify-center bg-base-50" />;
@@ -65,7 +81,7 @@ export default function App() {
   return <ChatApp authSession={authSession} />;
 }
 
-function ChatApp({ authSession }: { authSession: SupabaseSession }) {
+function ChatApp({ authSession }: { authSession: AuthLike }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
