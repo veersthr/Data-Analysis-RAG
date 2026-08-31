@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { Plus, MessageSquare, Pencil, Trash2, LogOut } from "lucide-react";
+import { Plus, MessageSquare, Pencil, Trash2, LogOut, X } from "lucide-react";
 import type { Session } from "../types";
 
 interface SidebarProps {
   sessions: Session[];
   activeSessionId: string | null;
   userEmail: string;
+  isOpen: boolean;
   onNewChat: () => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onDeleteSession: (id: string) => void;
   onSignOut: () => void;
+  onClose: () => void;
 }
 
 const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
@@ -28,11 +30,13 @@ export function Sidebar({
   sessions,
   activeSessionId,
   userEmail,
+  isOpen,
   onNewChat,
   onSelectSession,
   onRenameSession,
   onDeleteSession,
   onSignOut,
+  onClose,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -56,25 +60,52 @@ export function Sidebar({
   }
 
   return (
-    <aside className="flex h-screen w-72 shrink-0 flex-col bg-base-900 text-base-100">
-      <div className="p-3">
-        <div className="flex items-center gap-2 px-2 pb-3 pt-1">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-500 font-display text-sm text-white">
-            L
-          </div>
-          <span className="font-display text-base tracking-tight text-white">Ledger</span>
-        </div>
-        <button
-          onClick={onNewChat}
-          className="flex w-full items-center gap-2 rounded-lg border border-base-700 px-3 py-2.5 text-sm
-                     font-medium text-base-100 transition-colors hover:bg-base-800"
-        >
-          <Plus className="h-4 w-4" />
-          New chat
-        </button>
-      </div>
+    <>
+      {/* Backdrop: mobile-only, closes the drawer on tap. Desktop never renders/shows this. */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
 
-      <div className="flex-1 overflow-y-auto px-2 pb-3">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen w-72 shrink-0 flex-col bg-base-900
+                    text-base-100 transition-transform duration-200 ease-out
+                    md:static md:translate-x-0
+                    ${isOpen ? "translate-x-0" : "-translate-x-full"}`}
+      >
+        <div className="p-3">
+          <div className="flex items-center justify-between px-2 pb-3 pt-1">
+            <div className="flex items-center gap-2">
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-500 font-display text-sm text-white">
+                L
+              </div>
+              <span className="font-display text-base tracking-tight text-white">Ledger</span>
+            </div>
+            <button
+              onClick={onClose}
+              className="rounded p-1 text-base-400 hover:bg-base-800 hover:text-base-200 md:hidden"
+              aria-label="Close menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <button
+            onClick={() => {
+              onNewChat();
+              onClose();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg border border-base-700 px-3 py-2.5 text-sm
+                       font-medium text-base-100 transition-colors hover:bg-base-800"
+          >
+            <Plus className="h-4 w-4" />
+            New chat
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-2 pb-3">
         {sessions.length === 0 && (
           <p className="px-2 py-4 text-xs text-base-500">No conversations yet</p>
         )}
@@ -87,7 +118,11 @@ export function Sidebar({
             {groups[label].map((s) => (
               <div
                 key={s.id}
-                onClick={() => editingId !== s.id && onSelectSession(s.id)}
+                onClick={() => {
+                  if (editingId === s.id) return;
+                  onSelectSession(s.id);
+                  onClose();
+                }}
                 className={`group relative flex items-center gap-2 rounded-lg px-2 py-2 text-sm cursor-pointer transition-colors
                   ${s.id === activeSessionId ? "bg-base-800 text-white" : "text-base-300 hover:bg-base-800/60"}`}
               >
@@ -154,6 +189,7 @@ export function Sidebar({
           </button>
         </div>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

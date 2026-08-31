@@ -24,7 +24,7 @@ export function MessageInput({ onAsk, disabled }: MessageInputProps) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask a question about your data..."
-          className="flex-1 rounded-xl border border-base-200 bg-white px-4 py-3 text-sm text-base-800
+          className="min-w-0 flex-1 rounded-xl border border-base-200 bg-white px-4 py-3 text-sm text-base-800
                      shadow-sm outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-100"
         />
         <button

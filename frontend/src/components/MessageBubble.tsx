@@ -65,8 +65,8 @@ export function MessageBubble({ message }: MessageBubbleProps) {
   if (message.role === "user") {
     return (
       <div className="flex items-start justify-end gap-2">
-        <div className="flex max-w-[80%] flex-col items-end">
-          <div className="rounded-2xl rounded-tr-sm bg-accent-500 px-4 py-2.5 text-sm text-white">
+        <div className="flex min-w-0 max-w-[80%] flex-col items-end">
+          <div className="break-words rounded-2xl rounded-tr-sm bg-accent-500 px-4 py-2.5 text-sm text-white">
             {message.question}
           </div>
           {message.createdAt && (
@@ -88,7 +88,7 @@ export function MessageBubble({ message }: MessageBubbleProps) {
         <Sparkles className="h-3.5 w-3.5" />
       </div>
 
-      <div className="flex w-full max-w-[85%] flex-col">
+      <div className="flex w-full min-w-0 max-w-[85%] flex-col">
         <div className="rounded-2xl rounded-tl-sm border border-base-200 bg-white px-4 py-3">
           {pending && <TypingIndicator />}
 
@@ -102,7 +102,7 @@ export function MessageBubble({ message }: MessageBubbleProps) {
           {!pending && answer && (answer.explanation || answer.sql) && (
             <div className="flex flex-col gap-3">
               {answer.explanation && (
-                <div className="text-sm text-base-800">
+                <div className="break-words text-sm text-base-800">
                   <ReactMarkdown components={markdownComponents}>
                     {answer.explanation}
                   </ReactMarkdown>

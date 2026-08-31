@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Session as SupabaseSession } from "@supabase/supabase-js";
+import { Menu } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
 import { AuthScreen } from "./components/AuthScreen";
 import { Sidebar } from "./components/Sidebar";
@@ -87,6 +88,7 @@ function ChatApp({ authSession }: { authSession: AuthLike }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isThinking, setIsThinking] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const authHeaders = {
     Authorization: `Bearer ${authSession.access_token}`,
@@ -223,24 +225,37 @@ function ChatApp({ authSession }: { authSession: AuthLike }) {
   const activeTitle = sessions.find((s) => s.id === activeSessionId)?.title ?? "New chat";
 
   return (
-    <div className="flex h-screen bg-base-50">
+    <div className="flex h-screen overflow-hidden bg-base-50">
       <Sidebar
         sessions={sessions}
         activeSessionId={activeSessionId}
         userEmail={authSession.user.email ?? ""}
+        isOpen={sidebarOpen}
         onNewChat={handleNewChat}
         onSelectSession={handleSelectSession}
         onRenameSession={handleRenameSession}
         onDeleteSession={handleDeleteSession}
         onSignOut={handleSignOut}
+        onClose={() => setSidebarOpen(false)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="shrink-0 border-b border-base-200 bg-base-50/80 px-6 py-4 backdrop-blur">
-          <h1 className="truncate font-display text-xl tracking-tight text-base-900">
-            {activeTitle}
-          </h1>
-          <p className="text-xs text-base-500">Ask questions about your data, in plain English.</p>
+        <header className="flex shrink-0 items-center gap-3 border-b border-base-200 bg-base-50/80 px-4 py-4 backdrop-blur md:px-6">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="shrink-0 rounded-lg p-1.5 text-base-600 hover:bg-base-100 md:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-xl tracking-tight text-base-900">
+              {activeTitle}
+            </h1>
+            <p className="truncate text-xs text-base-500">
+              Ask questions about your data, in plain English.
+            </p>
+          </div>
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto">
