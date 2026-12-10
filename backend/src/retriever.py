@@ -1,56 +1,127 @@
-"""Retrieves relevant schema/glossary/example context for a user's question.
+"""Retrieves relevant schema/glossary/example context for a user's question, using Groq.
 
-Switches between Chroma (local dev, DB_MODE=sqlite) and Postgres+pgvector (production,
-DB_MODE=postgres) based on settings.DB_MODE, mirroring db.py.
+Groq has no embedding models, so instead of vector similarity we show the LLM a compact catalog
+of everything in the knowledge base (one short line per entry) and let it pick the relevant
+entries. Only the picked entries are expanded into the SQL-generation prompt. This suits a small
+knowledge base (tens of entries); a much larger one would need vector search again.
 """
-import chromadb
+import logging
+import re
+
+import yaml
+from groq import Groq
 
 from src.config import settings
-from src.db import get_engine, pg_query_vectors
-from src.embed_client import EmbeddingClient
-from src.embed_and_index import COLLECTION_SCHEMA, COLLECTION_GLOSSARY, COLLECTION_EXAMPLES
+from src.db import get_engine
+from src.schema_introspect import TABLE_DESCRIPTIONS, introspect_schema
+
+logger = logging.getLogger("retriever")
+
+SYSTEM_PROMPT = """You select context for a text-to-SQL system. You get a catalog of database
+tables (T ids), business terms (G ids) and example questions (E ids), then a user question.
+
+Pick the entries that would help write SQL for the question:
+- every table needed, including tables needed only for joins
+- at most {top_glossary} business terms the question uses or implies
+- at most {top_examples} example questions most similar in logic to the user's question
+
+Respond with ONLY the ids, comma separated, e.g.: T1, T3, G2, E5
+"""
 
 
 class Retriever:
-    def __init__(self, embedder: EmbeddingClient | None = None):
-        self.embedder = embedder or EmbeddingClient()
+    def __init__(self, client: Groq | None = None, model: str | None = None):
+        self._client = client or Groq(api_key=settings.GROQ_API_KEY)
+        self.model = model or settings.GROQ_MODEL
+        self._entries: dict[str, dict] | None = None
 
-        if settings.DB_MODE == "postgres":
-            self._client = None
-        elif settings.DB_MODE == "sqlite":
-            self._client = chromadb.PersistentClient(path=settings.CHROMA_PATH)
-        else:
-            raise ValueError(f"Unknown DB_MODE: {settings.DB_MODE!r}")
+    def _load_entries(self) -> dict[str, dict]:
+        """Load the knowledge base once per process, keyed by catalog id.
 
-    def _query(self, collection_name: str, question_embedding: list[float], top_k: int) -> list[dict]:
-        if settings.DB_MODE == "postgres":
-            return pg_query_vectors(get_engine(), collection_name, question_embedding, top_k)
+        Restart the backend after changing the schema, glossary, or query examples.
+        """
+        if self._entries is not None:
+            return self._entries
 
-        collection = self._client.get_or_create_collection(collection_name)
-        if collection.count() == 0:
-            return []
+        entries: dict[str, dict] = {}
+        for i, chunk in enumerate(introspect_schema(get_engine()), 1):
+            description = TABLE_DESCRIPTIONS.get(chunk.table_name, "")
+            entries[f"T{i}"] = {
+                "kind": "schema_docs",
+                "label": f"{chunk.table_name}: {description}",
+                "document": chunk.text,
+                "metadata": {"table_name": chunk.table_name},
+            }
 
-        result = collection.query(
-            query_embeddings=[question_embedding],
-            n_results=min(top_k, collection.count()),
+        for i, item in enumerate(yaml.safe_load(settings.GLOSSARY_PATH.read_text()) or [], 1):
+            term = item["term"]
+            entries[f"G{i}"] = {
+                "kind": "glossary_docs",
+                "label": term,
+                "document": f"{term}: {item['definition'].strip()}",
+                "metadata": {"term": term},
+            }
+
+        for i, item in enumerate(yaml.safe_load(settings.QUERY_EXAMPLES_PATH.read_text()) or [], 1):
+            question = item["question"].strip()
+            entries[f"E{i}"] = {
+                "kind": "query_examples",
+                "label": question,
+                "document": question,
+                "metadata": {"question": question, "sql": item["sql"].strip()},
+            }
+
+        self._entries = entries
+        return entries
+
+    def _select_ids(self, question: str, entries: dict[str, dict]) -> list[str]:
+        """Ask Groq which catalog entries are relevant. Ignores ids that don't exist."""
+        catalog = "\n".join(f"{id_} | {e['label']}" for id_, e in entries.items())
+        # gpt-oss models reason before replying; at the default effort they sometimes spend the
+        # whole token limit reasoning and return nothing. Other models reject this parameter.
+        extra = {"reasoning_effort": "low"} if "gpt-oss" in self.model else {}
+        response = self._client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT.format(
+                    top_glossary=settings.TOP_K_GLOSSARY, top_examples=settings.TOP_K_EXAMPLES,
+                )},
+                {"role": "user", "content": f"### Catalog\n{catalog}\n\n### Question\n{question}"},
+            ],
+            temperature=0,
+            **extra,
         )
-
-        hits = []
-        documents = result.get("documents", [[]])[0]
-        metadatas = result.get("metadatas", [[]])[0]
-        for doc, meta in zip(documents, metadatas):
-            hits.append({"document": doc, "metadata": meta})
-        return hits
+        raw = response.choices[0].message.content or ""
+        found = re.findall(r"\b[TGE]\d+\b", raw.upper())
+        return [id_ for id_ in dict.fromkeys(found) if id_ in entries]
 
     def retrieve(self, question: str) -> dict:
-        """Return the raw retrieved hits per category, keyed by source_type."""
-        question_embedding = self.embedder.embed(question, use_cache=False)
+        """Return the relevant entries per category, keyed by source_type."""
+        entries = self._load_entries()
+        selected = self._select_ids(question, entries)
+        if not selected:
+            logger.warning("No usable ids selected; falling back to the full knowledge base")
+            selected = list(entries)
+            limits = {}
+        else:
+            limits = {
+                "glossary_docs": settings.TOP_K_GLOSSARY,
+                "query_examples": settings.TOP_K_EXAMPLES,
+            }
 
-        return {
-            "schema_docs": self._query(COLLECTION_SCHEMA, question_embedding, settings.TOP_K_SCHEMA),
-            "glossary_docs": self._query(COLLECTION_GLOSSARY, question_embedding, settings.TOP_K_GLOSSARY),
-            "query_examples": self._query(COLLECTION_EXAMPLES, question_embedding, settings.TOP_K_EXAMPLES),
-        }
+        # With only a few tables, always include them all - a missing join table costs far more
+        # than a slightly longer prompt. Same if the model picked no table at all.
+        table_ids = [id_ for id_, e in entries.items() if e["kind"] == "schema_docs"]
+        if len(table_ids) <= settings.TOP_K_SCHEMA or not set(table_ids) & set(selected):
+            selected = table_ids + [id_ for id_ in selected if id_ not in table_ids]
+
+        hits: dict[str, list[dict]] = {"schema_docs": [], "glossary_docs": [], "query_examples": []}
+        for id_ in selected:
+            entry = entries[id_]
+            bucket = hits[entry["kind"]]
+            if len(bucket) < limits.get(entry["kind"], len(entries)):
+                bucket.append({"document": entry["document"], "metadata": entry["metadata"]})
+        return hits
 
     def build_context_string(self, question: str) -> str:
         """Return the combined, formatted context block to embed into the SQL-generation prompt."""

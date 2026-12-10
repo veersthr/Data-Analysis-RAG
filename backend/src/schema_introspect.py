@@ -1,8 +1,7 @@
 """Introspects the database schema and produces one text chunk per table.
 
-These chunks are what gets embedded and stored as the "schema_docs" collection (see
-embed_and_index.py). Keeping one chunk per table (rather than one chunk for the whole DB)
-keeps retrieval precise - see Section 12 guardrails.
+These chunks are the "schema_docs" entries the retriever picks from (see retriever.py).
+Keeping one chunk per table (rather than one chunk for the whole DB) keeps retrieval precise.
 """
 from dataclasses import dataclass
 
@@ -12,9 +11,9 @@ from sqlalchemy.engine import Engine
 SAMPLE_ROWS_PER_TABLE = 3
 
 # Internal tables that live in the same database but aren't business data - never expose these
-# to the LLM as queryable schema. Currently only the pgvector store (Postgres prod mode; see
-# db.py VECTOR_TABLE) needs excluding since it shares the analytics database in production.
-INTERNAL_TABLES = {"vector_store"}
+# to the LLM as queryable schema. The chat tables hold users' private conversations;
+# vector_store is left over from the earlier embedding-based retriever.
+INTERNAL_TABLES = {"vector_store", "chat_sessions", "chat_messages"}
 
 # Short, human-written descriptions to make each schema chunk more useful for retrieval.
 # Add an entry here whenever a new table is introduced.

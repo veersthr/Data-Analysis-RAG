@@ -10,7 +10,7 @@ Augmented Generation) pipeline running entirely on free-tier tools.
 ## How it works
 
 1. **Retrieve** relevant context for the question (table schemas, business-term definitions,
-   past example questions) using semantic search over embeddings
+   past example questions) by having an LLM pick the relevant entries from a compact catalog
 2. **Generate** a SQL query with an LLM, grounded in that retrieved context
 3. **Validate** the SQL in code — read-only, single statement, known tables only
 4. **Execute** it against the real database
@@ -20,9 +20,7 @@ Augmented Generation) pipeline running entirely on free-tier tools.
 
 | Layer | Tool |
 |---|---|
-| LLM inference (SQL generation + explanation) | [Groq](https://console.groq.com) (free tier) |
-| Embeddings | [Hugging Face Inference API](https://huggingface.co/settings/tokens) (free tier) |
-| Vector store | ChromaDB (local dev) / Postgres + pgvector (production) |
+| LLM inference (retrieval, SQL generation, explanation) | [Groq](https://console.groq.com) (free tier) |
 | Database | SQLite (local dev) / Postgres (production, e.g. [Supabase](https://supabase.com)) |
 | Backend | FastAPI |
 | Frontend | React + Vite + Tailwind CSS (custom-built, no Streamlit/Gradio) |
@@ -39,11 +37,9 @@ backend/
   knowledge/               glossary.yaml, query_examples.yaml (RAG knowledge base)
   src/
     config.py              environment/settings
-    db.py                  SQLite <-> Postgres switch, pgvector helpers
+    db.py                  SQLite <-> Postgres switch
     schema_introspect.py    reads DB schema into RAG chunks
-    embed_client.py         Hugging Face embeddings (cached, retried)
-    embed_and_index.py      indexes schema/glossary/examples into the vector store
-    retriever.py            RAG retrieval (Chroma or pgvector)
+    retriever.py            Groq-powered context selection
     sql_generator.py        Groq-powered NL -> SQL
     sql_validator.py        read-only SQL safety checks
     sql_executor.py         runs validated SQL
@@ -67,8 +63,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # then fill in GROQ_API_KEY and HF_TOKEN
-python -m src.embed_and_index    # index schema/glossary/examples
+cp .env.example .env   # then fill in GROQ_API_KEY
 uvicorn app_api:app --reload
 ```
 
@@ -92,7 +87,7 @@ cd backend && source .venv/bin/activate
 cd .. && python -m pytest tests/
 ```
 
-## Switching to Postgres + pgvector (production)
+## Switching to Postgres (production)
 
 1. Create a free Postgres project on [Supabase](https://supabase.com) or [Neon](https://neon.tech)
 2. Set in `backend/.env`:
@@ -101,12 +96,12 @@ cd .. && python -m pytest tests/
    DATABASE_URL=postgresql://...
    ```
 3. Migrate the sample data: `python -m data.migrate_to_postgres`
-4. Re-index: `python -m src.embed_and_index`
+4. Restart the backend (schema and knowledge files are read once per process)
 
 ## Deployment
 
 - **Backend** → [Render](https://render.com): Docker web service, root directory `backend`,
-  set `GROQ_API_KEY`, `HF_TOKEN`, `DATABASE_URL`, `DB_MODE=postgres` as environment variables
+  set `GROQ_API_KEY`, `DATABASE_URL`, `DB_MODE=postgres` as environment variables
 - **Frontend** → [Vercel](https://vercel.com) or [Netlify](https://netlify.com): root directory
   `frontend`, set `VITE_API_BASE_URL` to your deployed backend URL
 
@@ -115,7 +110,9 @@ already set up for both.
 
 ## Safety
 
-This is a read-only analytics tool. `sql_validator.py` enforces this in code (not just via
-prompting): it rejects anything that isn't a single `SELECT`/`WITH...SELECT` statement, rejects
-write/DDL keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE`, ...), and rejects
-references to any table outside the known schema.
+This is a read-only analytics tool, enforced in code and not just via prompting:
+
+- `sql_validator.py` parses the SQL and accepts only a single `SELECT`/`WITH...SELECT` that uses
+  known business tables and approved functions. Chat history, logins and system tables are
+  unreachable, however the query is written.
+- `sql_executor.py` runs queries on Postgres in a read-only transaction with a 10-second timeout.

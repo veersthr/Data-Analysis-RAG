@@ -3,8 +3,7 @@
 Run manually, after setting DATABASE_URL in .env:
     python -m data.migrate_to_postgres
 
-This does NOT touch the vector store - run `python -m src.embed_and_index` (with
-DB_MODE=postgres) separately afterwards to (re)build the pgvector-backed RAG index.
+Restart the backend afterwards so it picks up the new schema.
 """
 import sqlite3
 from pathlib import Path

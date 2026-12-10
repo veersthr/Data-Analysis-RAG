@@ -1,13 +1,11 @@
 fastapi
 uvicorn
 groq
-chromadb
-huggingface_hub
 psycopg2-binary
-pgvector
 python-dotenv
 pyyaml
 pandas
-sqlalchemy
+sqlalchemy>=2.0,<2.1
 pytest
 httpx
+sqlglot>=30.0,<31

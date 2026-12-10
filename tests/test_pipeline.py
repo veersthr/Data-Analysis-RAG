@@ -1,6 +1,6 @@
 """Tests for the full RAG -> SQL -> execute -> explain pipeline (backend/src/pipeline.py).
 
-LLM calls (SQL generation, explanation) and embedding calls are mocked - these tests verify the
+LLM calls (retrieval, SQL generation, explanation) are mocked - these tests verify the
 pipeline's control flow (retrieval -> generation -> validation -> execution -> explanation) and
 that unsafe SQL is rejected before it ever touches the real database. SQL execution runs for
 real against backend/data/sample.db.

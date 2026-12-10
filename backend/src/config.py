@@ -10,11 +10,7 @@ load_dotenv(BACKEND_ROOT / ".env")
 class Settings:
     # Groq (LLM inference)
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
-    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
-
-    # Hugging Face (embeddings)
-    HF_TOKEN: str = os.getenv("HF_TOKEN", "")
-    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
     # Database
     DB_MODE: str = os.getenv("DB_MODE", "sqlite")  # "sqlite" or "postgres"
@@ -25,22 +21,11 @@ class Settings:
     DB_PATH: str = str((BACKEND_ROOT / _raw_db_path).resolve()) if not os.path.isabs(_raw_db_path) else _raw_db_path
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
 
-    # Vector store (relative path resolved against BACKEND_ROOT - see DB_PATH note above)
-    _raw_chroma_path = os.getenv("CHROMA_PATH", str(BACKEND_ROOT / "chroma_store"))
-    CHROMA_PATH: str = (
-        str((BACKEND_ROOT / _raw_chroma_path).resolve())
-        if not os.path.isabs(_raw_chroma_path)
-        else _raw_chroma_path
-    )
-    # Dimension of EMBEDDING_MODEL's output vectors - all-MiniLM-L6-v2 produces 384-dim vectors.
-    # Update this if EMBEDDING_MODEL is changed to a model with a different output dimension.
-    EMBEDDING_DIM: int = int(os.getenv("EMBEDDING_DIM", "384"))
-
     # Knowledge sources
     GLOSSARY_PATH: Path = BACKEND_ROOT / "knowledge" / "glossary.yaml"
     QUERY_EXAMPLES_PATH: Path = BACKEND_ROOT / "knowledge" / "query_examples.yaml"
 
-    # Retrieval
+    # Retrieval (max entries per category passed to SQL generation)
     TOP_K_SCHEMA: int = 4
     TOP_K_GLOSSARY: int = 4
     TOP_K_EXAMPLES: int = 3

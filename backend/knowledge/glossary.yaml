@@ -1,5 +1,5 @@
 # Business term definitions used to ground the LLM's SQL generation.
-# Each entry is embedded and retrieved as its own chunk (source_type = "glossary_docs").
+# Each entry is retrieved on its own (source_type = "glossary_docs").
 # Add new terms here as real usage surfaces ambiguity in how the business talks about the data.
 
 - term: revenue
