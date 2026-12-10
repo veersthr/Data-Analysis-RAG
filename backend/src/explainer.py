@@ -4,6 +4,7 @@ import json
 from groq import Groq
 
 from src.config import settings
+from src.history import format_history
 
 SYSTEM_PROMPT = """You are a data analyst explaining query results to a business user.
 
@@ -26,7 +27,7 @@ class Explainer:
         self._client = client or Groq(api_key=settings.GROQ_API_KEY)
         self.model = model or settings.GROQ_MODEL
 
-    def explain(self, question: str, results: list[dict]) -> str:
+    def explain(self, question: str, results: list[dict], history: list[dict] | None = None) -> str:
         truncated = results[:MAX_ROWS_IN_PROMPT]
         results_json = json.dumps(truncated, default=str)
 
@@ -35,6 +36,7 @@ class Explainer:
             note = f"\n(Showing first {MAX_ROWS_IN_PROMPT} of {len(results)} rows.)"
 
         user_prompt = (
+            f"{format_history(history, include_sql=False)}"
             f"### Question\n{question}\n\n"
             f"### Query results (JSON)\n{results_json}{note}\n\n"
             "Explain this result to the user in plain language."

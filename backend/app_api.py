@@ -3,15 +3,17 @@ import logging
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.auth import CurrentUser, get_current_user
+from src.config import settings
 from src.db import get_engine
 from src.chat_store import (
     ensure_chat_tables, create_session, list_sessions, user_owns_session,
-    get_messages, add_message, rename_session, delete_session,
+    get_messages, get_recent_turns, add_message, rename_session, delete_session,
 )
 from src.pipeline import Pipeline
+from src.rate_limiter import RateLimiter, RateLimitExceeded
 
 logging.basicConfig(level=logging.INFO)
 
@@ -29,12 +31,14 @@ app.add_middleware(
 
 _pipeline = Pipeline()
 ensure_chat_tables(get_engine())
+_rate_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE, settings.RATE_LIMIT_PER_DAY)
 
 TITLE_MAX_LEN = 48
+QUESTION_MAX_LEN = 500  # keep in sync with MessageInput.tsx
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=QUESTION_MAX_LEN)
     session_id: str | None = None
 
 
@@ -119,6 +123,13 @@ def delete_session_endpoint(session_id: str, user: CurrentUser = Depends(get_cur
 
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest, user: CurrentUser = Depends(get_current_user)):
+    try:
+        _rate_limiter.check(user.id)
+    except RateLimitExceeded as e:
+        raise HTTPException(
+            status_code=429, detail=str(e), headers={"Retry-After": str(e.retry_after)}
+        ) from e
+
     engine = get_engine()
 
     session_id = request.session_id
@@ -126,9 +137,10 @@ def ask(request: AskRequest, user: CurrentUser = Depends(get_current_user)):
         session = create_session(engine, user.id, title=_make_title(request.question))
         session_id = session["id"]
 
+    history = get_recent_turns(engine, session_id, settings.HISTORY_TURNS)
     add_message(engine, session_id, role="user", question=request.question)
 
-    result = _pipeline.answer_question(request.question)
+    result = _pipeline.answer_question(request.question, history)
 
     add_message(
         engine, session_id, role="assistant",

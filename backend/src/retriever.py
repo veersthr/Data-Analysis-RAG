@@ -13,6 +13,7 @@ from groq import Groq
 
 from src.config import settings
 from src.db import get_engine
+from src.history import format_history
 from src.schema_introspect import TABLE_DESCRIPTIONS, introspect_schema
 
 logger = logging.getLogger("retriever")
@@ -74,7 +75,7 @@ class Retriever:
         self._entries = entries
         return entries
 
-    def _select_ids(self, question: str, entries: dict[str, dict]) -> list[str]:
+    def _select_ids(self, question: str, entries: dict[str, dict], history: list[dict]) -> list[str]:
         """Ask Groq which catalog entries are relevant. Ignores ids that don't exist."""
         catalog = "\n".join(f"{id_} | {e['label']}" for id_, e in entries.items())
         # gpt-oss models reason before replying; at the default effort they sometimes spend the
@@ -86,7 +87,10 @@ class Retriever:
                 {"role": "system", "content": SYSTEM_PROMPT.format(
                     top_glossary=settings.TOP_K_GLOSSARY, top_examples=settings.TOP_K_EXAMPLES,
                 )},
-                {"role": "user", "content": f"### Catalog\n{catalog}\n\n### Question\n{question}"},
+                {"role": "user", "content": (
+                    f"### Catalog\n{catalog}\n\n"
+                    f"{format_history(history, include_sql=False)}### Question\n{question}"
+                )},
             ],
             temperature=0,
             **extra,
@@ -95,10 +99,10 @@ class Retriever:
         found = re.findall(r"\b[TGE]\d+\b", raw.upper())
         return [id_ for id_ in dict.fromkeys(found) if id_ in entries]
 
-    def retrieve(self, question: str) -> dict:
+    def retrieve(self, question: str, history: list[dict] | None = None) -> dict:
         """Return the relevant entries per category, keyed by source_type."""
         entries = self._load_entries()
-        selected = self._select_ids(question, entries)
+        selected = self._select_ids(question, entries, history or [])
         if not selected:
             logger.warning("No usable ids selected; falling back to the full knowledge base")
             selected = list(entries)
@@ -123,9 +127,9 @@ class Retriever:
                 bucket.append({"document": entry["document"], "metadata": entry["metadata"]})
         return hits
 
-    def build_context_string(self, question: str) -> str:
+    def build_context_string(self, question: str, history: list[dict] | None = None) -> str:
         """Return the combined, formatted context block to embed into the SQL-generation prompt."""
-        hits = self.retrieve(question)
+        hits = self.retrieve(question, history)
 
         sections = []
 

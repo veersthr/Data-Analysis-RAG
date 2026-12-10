@@ -49,4 +49,5 @@ def execute_sql(sql: str) -> list[dict]:
                 for row in rows
             ]
     except SQLAlchemyError as e:
-        raise SQLExecutionError(f"Query execution failed: {e}") from e
+        # e.orig is the database's own message, without SQLAlchemy's copy of the whole query.
+        raise SQLExecutionError(f"Query execution failed: {getattr(e, 'orig', None) or e}") from e

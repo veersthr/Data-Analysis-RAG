@@ -112,6 +112,26 @@ def get_messages(engine: Engine, session_id: str) -> list[dict]:
     return [_serialize_message(r) for r in rows]
 
 
+def get_recent_turns(engine: Engine, session_id: str, limit: int) -> list[dict]:
+    """Return the last `limit` successfully answered {question, sql} pairs, oldest first."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(chat_messages.c.role, chat_messages.c.question, chat_messages.c.sql,
+                   chat_messages.c.error)
+            .where(chat_messages.c.session_id == session_id)
+            .order_by(chat_messages.c.created_at)
+        ).mappings().all()
+
+    turns, question = [], None
+    for row in rows:
+        if row["role"] == "user":
+            question = row["question"]
+        elif question and row["sql"] and not row["error"]:
+            turns.append({"question": question, "sql": row["sql"]})
+            question = None
+    return turns[-limit:]
+
+
 def add_message(
     engine: Engine,
     session_id: str,

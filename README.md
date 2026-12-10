@@ -16,6 +16,9 @@ Augmented Generation) pipeline running entirely on free-tier tools.
 4. **Execute** it against the real database
 5. **Explain** the results back in plain language
 
+If the SQL is rejected, the LLM sees the error and gets one more try. Follow-up questions ("what
+about the West region?") use the last few questions and queries from the same chat.
+
 ## Tech stack
 
 | Layer | Tool |
@@ -44,6 +47,8 @@ backend/
     sql_validator.py        read-only SQL safety checks
     sql_executor.py         runs validated SQL
     explainer.py            Groq-powered plain-language explanation
+    history.py              formats earlier turns for follow-up questions
+    rate_limiter.py         per-user question limits
     chat_store.py           chat session/message persistence
     pipeline.py             ties it all together
 frontend/
@@ -116,3 +121,5 @@ This is a read-only analytics tool, enforced in code and not just via prompting:
   known business tables and approved functions. Chat history, logins and system tables are
   unreachable, however the query is written.
 - `sql_executor.py` runs queries on Postgres in a read-only transaction with a 10-second timeout.
+- Each user can ask 3 questions a minute and 30 a day by default, to protect the shared Groq
+  quota. Change this with `RATE_LIMIT_PER_MINUTE` and `RATE_LIMIT_PER_DAY`.

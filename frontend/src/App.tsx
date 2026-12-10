@@ -176,12 +176,14 @@ function ChatApp({ authSession }: { authSession: AuthLike }) {
 
       let answer: AskResponse;
       if (!res.ok) {
+        // e.g. the rate limiter's "try again in N seconds" message.
+        const detail = (await res.json().catch(() => null))?.detail;
         answer = {
           session_id: activeSessionId ?? "",
           sql: null,
           results: [],
           explanation: null,
-          error: `Request failed (${res.status})`,
+          error: typeof detail === "string" ? detail : `Request failed (${res.status})`,
         };
       } else {
         answer = await res.json();

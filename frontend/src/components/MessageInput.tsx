@@ -22,6 +22,7 @@ export function MessageInput({ onAsk, disabled }: MessageInputProps) {
       <div className="mx-auto flex max-w-3xl items-center gap-2">
         <input
           value={input}
+          maxLength={500}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask a question about your data..."
           className="min-w-0 flex-1 rounded-xl border border-base-200 bg-white px-4 py-3 text-sm text-base-800

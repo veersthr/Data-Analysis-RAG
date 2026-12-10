@@ -39,46 +39,60 @@ class Pipeline:
         self.generator = generator or SQLGenerator()
         self.explainer = explainer or Explainer()
 
-    def answer_question(self, question: str) -> PipelineResult:
+    def answer_question(self, question: str, history: list[dict] | None = None) -> PipelineResult:
+        """Answer question. history is the conversation's earlier {question, sql} turns."""
         result = PipelineResult(question=question)
 
         try:
-            context = self.retriever.build_context_string(question)
+            context = self.retriever.build_context_string(question, history)
         except Exception as e:
             logger.exception("Retrieval failed")
             result.error = f"Retrieval failed: {e}"
             return result
 
         try:
-            sql = self.generator.generate(question, context)
+            sql = self.generator.generate(question, context, history)
         except SQLGenerationError as e:
             result.error = f"SQL generation failed: {e}"
             return result
 
-        try:
-            validated_sql = validate_sql(sql, _known_tables())
-        except SQLValidationError as e:
-            logger.warning("Rejected unsafe/invalid SQL: %s | sql=%r", e, sql)
-            result.sql = sql
-            result.error = f"Generated SQL failed validation: {e}"
-            return result
-
-        result.sql = validated_sql
-
-        try:
-            rows = execute_sql(validated_sql)
-        except SQLExecutionError as e:
-            result.error = f"SQL execution failed: {e}"
-            return result
+        rows = self._run(sql, result)
+        if rows is None:
+            # The model usually fixes its query once it sees the error, so try exactly once more.
+            logger.info("Retrying after: %s", result.error)
+            try:
+                fixed_sql = self.generator.generate(
+                    question, context, history, failed_sql=sql, error=result.error
+                )
+            except SQLGenerationError:
+                logger.warning("Retry could not generate SQL; keeping the original error")
+                return result
+            rows = self._run(fixed_sql, result)
+            if rows is None:
+                return result
 
         result.results = rows
 
         try:
-            result.explanation = self.explainer.explain(question, rows)
+            result.explanation = self.explainer.explain(question, rows, history)
         except Exception as e:
             logger.exception("Explanation generation failed")
             result.explanation = None
             result.error = f"Query succeeded but explanation failed: {e}"
 
-        logger.info("question=%r sql=%r num_results=%d", question, validated_sql, len(rows))
+        logger.info("question=%r sql=%r num_results=%d", question, result.sql, len(rows))
         return result
+
+    def _run(self, sql: str, result: PipelineResult) -> list[dict] | None:
+        """Validate and execute sql, recording sql/error on result. Returns None on failure."""
+        result.sql = sql
+        result.error = None
+        try:
+            result.sql = validate_sql(sql, _known_tables())
+            return execute_sql(result.sql)
+        except SQLValidationError as e:
+            logger.warning("Rejected unsafe/invalid SQL: %s | sql=%r", e, sql)
+            result.error = f"Generated SQL failed validation: {e}"
+        except SQLExecutionError as e:
+            result.error = f"SQL execution failed: {e}"
+        return None
