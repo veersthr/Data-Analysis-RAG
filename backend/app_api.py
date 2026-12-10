@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="Data Analytics RAG API")
 
-# Frontend is a separately deployed app (Vite/React dev server locally, Vercel/Netlify in prod).
+# Frontend is a separately deployed app (Vite/React dev server locally, Vercel in prod).
 # Restrict this list to known frontend origins in production instead of "*".
 app.add_middleware(
     CORSMiddleware,

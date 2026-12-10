@@ -24,7 +24,7 @@ Augmented Generation) pipeline running entirely on free-tier tools.
 | Database | SQLite (local dev) / Postgres (production, e.g. [Supabase](https://supabase.com)) |
 | Backend | FastAPI |
 | Frontend | React + Vite + Tailwind CSS (custom-built, no Streamlit/Gradio) |
-| Deployment | Render (backend) + Vercel/Netlify (frontend) |
+| Deployment | Render (backend) + Vercel (frontend) |
 
 Everything runs on $0 — free APIs and free hosting tiers only.
 
@@ -102,10 +102,10 @@ cd .. && python -m pytest tests/
 
 - **Backend** → [Render](https://render.com): Docker web service, root directory `backend`,
   set `GROQ_API_KEY`, `DATABASE_URL`, `DB_MODE=postgres` as environment variables
-- **Frontend** → [Vercel](https://vercel.com) or [Netlify](https://netlify.com): root directory
+- **Frontend** → [Vercel](https://vercel.com): root directory
   `frontend`, set `VITE_API_BASE_URL` to your deployed backend URL
 
-Config files (`backend/render.yaml`, `frontend/vercel.json`, `frontend/netlify.toml`) are
+Config files (`backend/render.yaml`, `frontend/vercel.json`) are
 already set up for both.
 
 ## Safety
